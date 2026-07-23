@@ -27,13 +27,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
         self.room_group_name = f'chat_{self.room_name}'
         self.room = await sync_to_async(ChatRoom.objects.get)(name=self.room_name)
 
-        if self.scope['error'] == JwtError.INVALID:
+        error = self.scope.get('error')
+        if error == JwtError.INVALID:
             return Response({"message": "Invalid token."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        if self.scope['error'] == JwtError.NO_TOKEN:
+        if error == JwtError.NO_TOKEN:
             return Response({"message": "No token provided."}, status=status.HTTP_400_BAD_REQUEST)
         
-        self.user = self.scope['user_id']
+        self.user = self.scope.get('user_id')
         self.user = await sync_to_async(User.objects.get)(id=self.user)
 
         await self.channel_layer.group_add(
@@ -61,6 +62,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         """
         data = json.loads(text_data)
         message = data['message']
+        sender_username = self.user.username or self.user.email
 
         await sync_to_async(Message.objects.create)(
             sender=self.user,
@@ -74,6 +76,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
             {
                 'type': 'chat_message',
                 'message': message,
+                'sender': sender_username,
+                'sender_id': self.user.id,
             }
         )
 

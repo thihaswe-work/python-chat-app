@@ -1,4 +1,5 @@
 import jwt
+from urllib.parse import parse_qs
 from channels.middleware import BaseMiddleware
 from rest_framework_simplejwt.tokens import AccessToken
 from channels.db import database_sync_to_async
@@ -30,8 +31,13 @@ class JWTAuthMiddleware(BaseMiddleware):
         auth_header = headers.get(b'authorization', b'').decode('utf-8')
         if auth_header.startswith('Bearer '):
             return auth_header.split(' ')[1]
-        else:
-            return None
+        query_string = scope.get("query_string", b"").decode("utf-8")
+        if query_string:
+            params = parse_qs(query_string)
+            token_list = params.get("token")
+            if token_list:
+                return token_list[0]
+        return None
         
     @database_sync_to_async
     def get_user_from_token(self, token):

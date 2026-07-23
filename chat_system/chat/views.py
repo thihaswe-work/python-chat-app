@@ -2,17 +2,26 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
+from django.shortcuts import render
 from .models import ChatRoom, UserChatRoom, Message
 from users.models import User
 from .serializers import MessageSerializer, ChatRoomSerializer
 
 
-@api_view(['GET'])
+@api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
-def get_chat_rooms(request):
-    chat_rooms = ChatRoom.objects.all().prefetch_related('online')
-    serializer = ChatRoomSerializer(chat_rooms, many=True)
-    return Response(serializer.data, status=status.HTTP_200_OK)
+def chat_rooms(request):
+    if request.method == 'GET':
+        chat_rooms = ChatRoom.objects.all().prefetch_related('online')
+        serializer = ChatRoomSerializer(chat_rooms, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    room_name = request.data.get("room_name")
+    if not room_name:
+        return Response({"message": "room name is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    chat_room, _ = ChatRoom.objects.get_or_create(name=room_name)
+    return Response({'room_name': chat_room.id, 'id': chat_room.id}, status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET'])
@@ -45,11 +54,12 @@ def get_all_users_in_chat_room(request, chat_room_id):
 @permission_classes([IsAuthenticated])
 def get_chat_room_message(request, chat_room_id):
     try:
-        message = Message.objects.get(chat_room_id=chat_room_id)
-    except Message.DoesNotExist:
-        return Response({"message": "No message found."}, status=status.HTTP_404_NOT_FOUND)
-    
-    serializer = MessageSerializer(message)
+        chat_room = ChatRoom.objects.get(id=chat_room_id)
+    except ChatRoom.DoesNotExist:
+        return Response({"message": "Chat room not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    messages = Message.objects.filter(chat_room=chat_room).order_by('timestamp')
+    serializer = MessageSerializer(messages, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
@@ -168,3 +178,7 @@ def get_chat_room_by_user(request, user_id):
 
     serializer = ChatRoomSerializer(chat_rooms, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+def chat_ui(request):
+    return render(request, 'chat/chat_ui.html')
